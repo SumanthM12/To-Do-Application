@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>User Task Management System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-gray-100 min-h-screen flex items-center justify-center">
+  <!-- MAIN CONTAINER -->
+  <div class="bg-white shadow-lg rounded-2xl p-8 w-full max-w-3xl">
+
+    <!-- HEADER -->
+    <div class="text-center mb-6">
+      <h2 class="text-3xl font-bold text-gray-800">To-Do App</h2>
+    </div>
+
+    <!-- SEARCH & FILTER CONTROLS -->
+    <div class="flex flex-wrap gap-3 mb-4">
+      <input type="text" oninput="searchfilter(this.value)" placeholder="Search for Task..."
+        class="flex-1 p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+
+      <select onchange="statusFilter(this.value)"
+        class="p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <option value="all" selected>All</option>
+        <option value="completed">Completed</option>
+        <option value="pending">Pending</option>
+      </select>
+
+      <button onclick="dateSort()"
+        class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg shadow transition">
+        Sort by Due Date
+      </button>
+    </div>
+
+    <!-- ADD TASK FORM -->
+    <div class="flex flex-wrap gap-3 mb-6">
+      <input type="text" id="taskInput" placeholder="Task title"
+        class="flex-1 p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      <input type="date" id="taskDueDate"
+        class="p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      <button onclick="addTask()"
+        class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg shadow transition">
+        Add Task
+      </button>
+    </div>
+
+    <!-- TASK LIST -->
+    <div class="bg-gray-100 rounded-xl p-3 shadow-inner">
+      <table class="w-full text-left">
+        <thead>
+          <tr class="bg-gray-200 text-gray-700">
+            <th class="px-4 py-2 w-10"></th>
+            <th class="px-4 py-2">Task Title</th>
+            <th class="px-4 py-2">Due Date</th>
+            <th class="px-4 py-2">Status</th>
+            <th class="px-4 py-2 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="task_body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    // === TASK MANAGER LOGIC ===
+
+    var task_memory = [];
+    var search_term = '';
+    var filter_val = 'all';
+
+    function addTask() {
+      var task_name = document.getElementById('taskInput').value.trim();
+      var task_date = document.getElementById('taskDueDate').value;
+
+      if (!task_name || !task_date) {
+        alert("Please enter task title and due date!");
+        return;
+      }
+
+      const now = new Date().getTime();
+
+      task_memory.push({
+        task_name,
+        task_date,
+        status: 'pending',
+        task_id: now,
+      });
+
+      updateMemory(task_memory);
+      displayTasks(task_memory);
+
+      document.getElementById('taskInput').value = '';
+      document.getElementById('taskDueDate').value = '';
+    }
+
+    async function initateStorage() {
+      let local_task_memory = localStorage.getItem('task_memory');
+      if (local_task_memory) {
+        task_memory = JSON.parse(local_task_memory);
+        return task_memory;
+      }
+      return [];
+    }
+
+    function updateMemory(task_memory) {
+      localStorage.setItem('task_memory', JSON.stringify(task_memory));
+      return task_memory;
+    }
+
+    function displayTasks(task_list) {
+      var task_body = document.getElementById('task_body');
+      task_body.innerHTML = '';
+
+      if (!task_list || task_list.length == 0) {
+        task_body.innerHTML = `
+          <tr>
+            <td colspan="5" class="text-center py-3 text-gray-500">No Tasks Found</td>
+          </tr>`;
+        return;
+      }
+
+      task_list.forEach((task) => {
+        var { task_name, task_date, status, task_id } = task;
+
+        task_body.innerHTML += `
+          <tr class="border-b hover:bg-gray-50 ${status == 'completed' ? 'line-through text-gray-400' : ''}">
+            <td class="px-4 py-2">
+              <input type="checkbox" ${status == 'completed' ? 'checked' : ''} 
+                onclick="toggleCompleted(this.checked, '${task_id}')" />
+            </td>
+            <td class="px-4 py-2">${task_name}</td>
+            <td class="px-4 py-2">${task_date}</td>
+            <td class="px-4 py-2 capitalize">${status}</td>
+            <td class="px-4 py-2 text-right">
+              ${status != 'completed'
+                ? `<button onclick="editTask('${task_id}')"
+                    class="bg-green-500 hover:bg-green-600 text-white font-medium px-3 py-1 rounded-lg shadow">
+                    Edit
+                  </button>`
+                : ''}
+              <button onclick="deleteTask('${task_id}')"
+                class="bg-red-500 hover:bg-red-600 text-white font-medium px-3 py-1 rounded-lg shadow">
+                Delete
+              </button>
+            </td>
+          </tr>`;
+      });
+    }
+
+    function toggleCompleted(checked, task_id) {
+      task_memory.forEach((task) => {
+        if (task.task_id == task_id) {
+          task.status = checked ? 'completed' : 'pending';
+        }
+      });
+      updateMemory(task_memory);
+      displayTasks(task_memory);
+    }
+
+    async function searchfilter(val) {
+      search_term = val.toLowerCase();
+      task_memory = await initateStorage();
+      var filtered = task_memory.filter((task) => {
+        return (
+          (filter_val == 'all' || task.status == filter_val) &&
+          task.task_name.toLowerCase().includes(search_term)
+        );
+      });
+      displayTasks(filtered);
+    }
+
+    function deleteTask(task_id) {
+      task_memory = task_memory.filter((task) => task.task_id != task_id);
+      updateMemory(task_memory);
+      displayTasks(task_memory);
+    }
+
+    function editTask(curr_task_id) {
+      task_memory.forEach((task) => {
+        if (task.task_id == curr_task_id) {
+          let newName = prompt('Edit Task Name:', task.task_name);
+          if (newName) task.task_name = newName.trim();
+        }
+      });
+      updateMemory(task_memory);
+      displayTasks(task_memory);
+    }
+
+    async function statusFilter(val) {
+      filter_val = val;
+      task_memory = await initateStorage();
+      if (val == 'all') {
+        displayTasks(task_memory);
+        return;
+      }
+      var filtered = task_memory.filter(
+        (task) =>
+          task.status == val && task.task_name.toLowerCase().includes(search_term)
+      );
+      displayTasks(filtered);
+    }
+
+    function dateSort() {
+      task_memory = task_memory.sort(
+        (a, b) => new Date(a.task_date) - new Date(b.task_date)
+      );
+      updateMemory(task_memory);
+      displayTasks(task_memory);
+    }
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      var task_list = await initateStorage();
+      displayTasks(task_list);
+    });
+  </script>
+</body>
+
+</html>
